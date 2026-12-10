@@ -44,11 +44,21 @@ def test_sheet_from_index_uses_names_tags_and_folders():
     assert rows.loc["VK_1002_b", "animal_id"] == "1002"
 
 
-def test_sheet_from_index_reports_missing_tags_and_duplicates():
-    index = {"files": [_entry("u1", "same", ""), _entry("u2", "same", "1002")]}
+def test_sheet_from_index_reports_missing_tags():
+    index = {"files": [_entry("u1", "a", ""), _entry("u2", "b", "1002")]}
     with pytest.raises(SampleSheetError) as e:
         sheet_from_index(index)
-    assert len(e.value.problems) == 2
+    assert len(e.value.problems) == 1
+
+
+def test_repeated_session_names_fall_back_to_uuid():
+    # SessionName holds the timepoint, SubjectName the ear tag
+    index = {"files": [_entry("u1", "7DPI", "1001"), _entry("u2", "7DPI", "1002"),
+                       _entry("u3", "BSL", "1001")]}
+    df = sheet_from_index(index)
+    assert list(df.columns) == ["session", "session_name", "animal_id", "timepoint", "group"]
+    assert df["session"].tolist() == ["u3", "u1", "u2"]
+    assert df["timepoint"].tolist() == ["BSL", "7DPI", "7DPI"]
 
 
 def test_endpoint_writes_loadable_sheet(tmp_path):

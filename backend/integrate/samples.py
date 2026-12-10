@@ -169,6 +169,8 @@ def sheet_from_index(index: dict) -> pd.DataFrame:
 
     One row per session: session (SessionName), animal_id (SubjectName),
     timepoint (guessed from the session name or folder, else empty) and group.
+    If SessionNames repeat (some labs put the timepoint there), ``session``
+    holds the uuid instead and the name is kept in ``session_name``.
     Raises ``SampleSheetError`` if the index can't give a usable sheet.
     """
     rows = []
@@ -181,6 +183,7 @@ def sheet_from_index(index: dict) -> pd.DataFrame:
         subject = str(meta.get("SubjectName") or "").strip()
         folders = [str(Path(p).parent) for p in paths]
         rows.append({
+            "uuid": str(entry.get("uuid") or session),
             "session": session,
             "animal_id": subject or None,
             "timepoint": guess_timepoint(session, *folders),
@@ -190,7 +193,7 @@ def sheet_from_index(index: dict) -> pd.DataFrame:
     if not rows:
         raise SampleSheetError(["The index lists no sessions"])
 
-    df = pd.DataFrame(rows, columns=["session", "animal_id", "timepoint", "group"])
+    df = pd.DataFrame(rows, columns=["uuid", "session", "animal_id", "timepoint", "group"])
     problems = []
     no_subject = df.loc[df["animal_id"].isna(), "session"].tolist()
     if no_subject:
@@ -198,11 +201,16 @@ def sheet_from_index(index: dict) -> pd.DataFrame:
             f"These sessions have no SubjectName (ear tag) in their metadata: {', '.join(no_subject[:8])}"
             + (f" and {len(no_subject) - 8} more" if len(no_subject) > 8 else "")
         )
-    dupes = df["session"][df["session"].duplicated()].unique().tolist()
-    if dupes:
-        problems.append(
-            f"These SessionNames are used by more than one session, so they can't be told apart: {', '.join(dupes[:8])}"
-        )
     if problems:
         raise SampleSheetError(problems)
-    return df.sort_values(["animal_id", "session"], kind="stable").reset_index(drop=True)
+    if df["session"].duplicated().any():
+        df = df.rename(columns={"session": "session_name", "uuid": "session"})
+        df = df[["session", "session_name", "animal_id", "timepoint", "group"]]
+    else:
+        df = df.drop(columns="uuid")
+    # Per animal: BSL, then days post-injury in order, then unknown
+    order = df["timepoint"].map(
+        lambda t: -1 if t == "BSL" else int(t[:-3]) if isinstance(t, str) and t.endswith("DPI") else 10**6
+    )
+    df = df.assign(_tp=order).sort_values(["animal_id", "_tp"], kind="stable")
+    return df.drop(columns="_tp").reset_index(drop=True)

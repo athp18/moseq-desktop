@@ -80,7 +80,14 @@ def _do_correlate(base_dir: str, config: dict, queue: asyncio.Queue) -> None:
     _log(queue, f"Sample sheet: {len(sheet)} sessions, {sheet['animal_id'].nunique()} animals")
 
     stats_df = pd.read_parquet(stats_path)
-    session_usage = usage_by_session(stats_df, _session_names(base))
+    # Match on session names unless the sheet uses uuids, or the names repeat
+    # (e.g. SessionName holds the timepoint), in which case only uuids are unique.
+    names = _session_names(base)
+    sheet_sessions = set(sheet["session"])
+    uses_uuids = sheet_sessions <= set(stats_df["uuid"].astype(str))
+    if uses_uuids or len(set(names.values())) < len(names):
+        names = {}
+    session_usage = usage_by_session(stats_df, names)
     _log(queue, f"Syllable usage: {session_usage.shape[0]} sessions x {session_usage.shape[1]} syllables")
 
     try:
