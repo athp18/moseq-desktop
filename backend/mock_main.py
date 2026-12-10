@@ -215,6 +215,17 @@ MOCK_LOGS = {
     "analyze": [
         "Analysis step coming soon.",
     ],
+    "correlate": [
+        "Sample sheet: 36 sessions, 12 animals",
+        "Syllable usage: 36 sessions x 38 syllables",
+        "Using timepoint: 7dpi",
+        "Features: top 20 syllables by mean usage",
+        "Method: spearman, FDR within each measure, minimum n = 5",
+        "  behavior_assays: 12 matched animals x 6 measures",
+        "  lesion_volume: 12 matched animals x 1 measures",
+        "11 of 140 syllable-measure pairs significant at q < 0.05",
+        "Correlation complete.",
+    ],
 }
 
 
@@ -248,6 +259,7 @@ def open_project(req: dict):
             "model_trained": False,
             "model_applied": False,
             "selected_model": None,
+            "correlated": _MOCK_INTEGRATE["results"],
         },
         "config": {
             "pca_components": 10,
@@ -263,7 +275,7 @@ def open_project(req: dict):
 
 @app.get("/project/scan")
 def scan_project(path: str):
-    return (app.routes[0].endpoint)({"path": path})["state"]
+    return open_project({"path": path})["state"]
 
 
 @app.get("/project/sessions")
@@ -405,6 +417,95 @@ def transition_matrix(base_dir: str, n_syllables: int = 20):
     }
 
 
+# Integration (sample sheet, measures, correlation)
+_MOCK_INTEGRATE = {"samples": False, "measures": [], "results": False}
+
+_MOCK_SHEET = {
+    "n_sessions": 36,
+    "n_animals": 12,
+    "timepoints": ["30dpi", "7dpi", "bsl"],
+    "columns": ["session", "animal_id", "timepoint", "group", "sex", "age"],
+    "preview": [
+        [f"C3{a:02d}M{m}_{tp}", f"C3{a:02d}M{m}", tp, g, "M", "aged"]
+        for (a, m, g) in [(4, 1, "CS"), (4, 2, "CS"), (5, 1, "WMS"), (5, 2, "WMS")]
+        for tp in ("bsl", "7dpi")
+    ][:10],
+}
+
+_MOCK_MEASURE_TABLES = {
+    "behavior_assays": ["rotarod", "wire_hang", "gridwalk_inv", "nor_di", "y_maze", "open_field_inv"],
+    "lesion_volume": ["lesion_volume_mm3"],
+}
+
+
+def _mock_measure_summary(name):
+    return {"name": name, "n_rows": 12, "n_animals": 12, "has_timepoint": False,
+            "measures": _MOCK_MEASURE_TABLES[name]}
+
+
+@app.get("/integrate/status")
+def integrate_status(base_dir: str):
+    return {
+        "analysis_ready": True,
+        "samples": _MOCK_SHEET if _MOCK_INTEGRATE["samples"] else None,
+        "measures": [_mock_measure_summary(n) for n in _MOCK_INTEGRATE["measures"]],
+        "results": _MOCK_INTEGRATE["results"],
+    }
+
+
+@app.post("/integrate/samples")
+def integrate_samples(req: dict):
+    _MOCK_INTEGRATE.update(samples=True, results=False)
+    return _MOCK_SHEET
+
+
+@app.post("/integrate/measures")
+def integrate_measures(req: dict):
+    remaining = [n for n in _MOCK_MEASURE_TABLES if n not in _MOCK_INTEGRATE["measures"]]
+    name = remaining[0] if remaining else "behavior_assays"
+    if name not in _MOCK_INTEGRATE["measures"]:
+        _MOCK_INTEGRATE["measures"].append(name)
+    _MOCK_INTEGRATE["results"] = False
+    return _mock_measure_summary(name)
+
+
+@app.post("/integrate/measures/remove")
+def integrate_remove_measures(req: dict):
+    if req.get("name") in _MOCK_INTEGRATE["measures"]:
+        _MOCK_INTEGRATE["measures"].remove(req["name"])
+    _MOCK_INTEGRATE["results"] = False
+    return {"ok": True}
+
+
+@app.get("/integrate/results")
+def integrate_results(base_dir: str):
+    rng = np.random.default_rng(11)
+    features = list(range(20))
+    tables = _MOCK_INTEGRATE["measures"] or list(_MOCK_MEASURE_TABLES)
+    multi = len(tables) > 1
+    labels = [f"{t} / {m}" if multi else m for t in tables for m in _MOCK_MEASURE_TABLES[t]]
+    r = np.clip(rng.normal(0, 0.3, (len(features), len(labels))), -0.95, 0.95)
+    # A few strong motor/cognitive associations, like the paper's Fig. 1D
+    for f, m, v in [(1, 0, 0.82), (3, 0, 0.74), (1, 2, 0.71), (7, 3, -0.78), (9, 4, -0.69), (12, 5, 0.73), (5, 1, -0.76)]:
+        if m < len(labels):
+            r[f, m] = v
+    q = np.clip(np.exp(-9 * np.abs(r) ** 2) * 0.9, 0.0005, 1.0)
+    return {
+        "timepoint": "7dpi",
+        "method": "spearman",
+        "min_n": 5,
+        "features": features,
+        "sources": [{"name": t, "n_animals": 12, "measures": _MOCK_MEASURE_TABLES[t]} for t in tables],
+        "missing_sessions": [],
+        "n_tests": int(r.size),
+        "n_significant": int((q < 0.05).sum()),
+        "measures": labels,
+        "r": r.round(3).tolist(),
+        "q": q.round(4).tolist(),
+        "n": [[12] * len(labels) for _ in features],
+    }
+
+
 # PCA
 @app.get("/pca/scree")
 def scree(base_dir: str):
@@ -448,6 +549,8 @@ async def stream_logs(websocket: WebSocket, step: str):
             await asyncio.sleep(0.25)
             await websocket.send_json({"type": "log", "text": line})
         await asyncio.sleep(0.3)
+        if step == "correlate":
+            _MOCK_INTEGRATE["results"] = True
         await websocket.send_json({"type": "done", "success": True})
     except WebSocketDisconnect:
         pass

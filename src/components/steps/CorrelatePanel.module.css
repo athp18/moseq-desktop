@@ -1,0 +1,173 @@
+.container {
+  max-width: 900px;
+  padding-bottom: 40px;
+}
+
+.section {
+  border-top: 1px solid #2a2a2a;
+  padding: 18px 0;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.sectionTitle {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0 0 8px;
+}
+.sectionHeader .sectionTitle { margin: 0; }
+
+.meta {
+  font-size: 12px;
+  color: #888;
+  margin: 0 0 10px;
+}
+
+.hint {
+  font-size: 12px;
+  color: #666;
+  line-height: 1.6;
+  margin: 6px 0 0;
+}
+
+.hint code,
+.notice code {
+  font-family: 'SF Mono', monospace;
+  color: #aaa;
+}
+
+.notice {
+  font-size: 13px;
+  color: #f59e0b;
+  margin: 0 0 12px;
+}
+
+.problems {
+  border: 1px solid #7f1d1d;
+  background: #1f0f0f;
+  color: #fca5a5;
+  border-radius: 6px;
+  padding: 10px 14px;
+  font-size: 13px;
+  margin-bottom: 16px;
+}
+.problems ul { margin: 6px 0 0; padding-left: 18px; }
+.problems li { margin: 2px 0; }
+
+.secondaryBtn {
+  padding: 5px 14px;
+  background: transparent;
+  color: #ccc;
+  border: 1px solid #333;
+  border-radius: 5px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.secondaryBtn:hover { color: #fff; border-color: #666; }
+
+.tableWrap {
+  overflow-x: auto;
+  border: 1px solid #222;
+  border-radius: 6px;
+  margin-top: 8px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-family: 'SF Mono', monospace;
+}
+.table th {
+  text-align: left;
+  color: #888;
+  font-weight: 500;
+  padding: 6px 10px;
+  border-bottom: 1px solid #222;
+  background: #141414;
+  white-space: nowrap;
+}
+.table td {
+  padding: 5px 10px;
+  color: #ccc;
+  border-bottom: 1px solid #1a1a1a;
+  white-space: nowrap;
+}
+.table tr:last-child td { border-bottom: none; }
+
+.pos { color: #f87171 !important; }
+.neg { color: #60a5fa !important; }
+
+.measureList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.measureItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid #1a1a1a;
+}
+.measureItem:last-child { border-bottom: none; }
+.measureItem .meta { margin: 2px 0 0; }
+
+.measureName {
+  font-size: 13px;
+  color: #e5e5e5;
+  font-family: 'SF Mono', monospace;
+}
+
+.removeBtn {
+  background: transparent;
+  border: none;
+  color: #666;
+  font-size: 12px;
+  cursor: pointer;
+}
+.removeBtn:hover { color: #f87171; }
+
+.controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.controlLabel {
+  font-size: 12px;
+  color: #888;
+}
+
+.controlInput {
+  width: 72px;
+  padding: 5px 8px;
+  background: #1a1a1a;
+  border: 1px solid #333;
+  border-radius: 4px;
+  color: #e5e5e5;
+  font-size: 13px;
+}
+.controlInput:focus { outline: none; border-color: #60a5fa; }
+
+.controlSelect {
+  padding: 5px 8px;
+  background: #1a1a1a;
+  border: 1px solid #333;
+  border-radius: 4px;
+  color: #e5e5e5;
+  font-size: 13px;
+}
+.controlSelect:focus { outline: none; border-color: #60a5fa; }
+
+.plot {
+  min-height: 360px;
+}

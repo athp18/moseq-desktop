@@ -116,5 +116,18 @@ ipcMain.handle('dialog:openDirectory', async () => {
   return result.canceled ? null : result.filePaths[0]
 })
 
+// IPC: open a single data file (CSV/TSV)
+ipcMain.handle('dialog:openFile', async (_event, title?: string) => {
+  const result = await dialog.showOpenDialog({
+    title,
+    properties: ['openFile'],
+    filters: [
+      { name: 'Tables', extensions: ['csv', 'tsv', 'txt'] },
+      { name: 'All Files', extensions: ['*'] }
+    ]
+  })
+  return result.canceled ? null : result.filePaths[0]
+})
+
 // Expose backend port to renderer
 ipcMain.handle('backend:port', () => BACKEND_PORT)

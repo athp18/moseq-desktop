@@ -29,6 +29,7 @@ class PipelineState(TypedDict):
     model_trained: bool
     model_applied: bool
     selected_model: Optional[str]
+    correlated: bool
 
 
 def _sentinel(path: Path) -> bool:
@@ -85,6 +86,7 @@ def scan(base_dir: str) -> PipelineState:
         model_trained=model_trained,
         model_applied=bool(selected_model),
         selected_model=selected_model,
+        correlated=(base / "_integrate" / "correlations.parquet").exists(),
     )
 
 

@@ -18,6 +18,7 @@ export interface PipelineState {
   model_trained: boolean
   model_applied: boolean
   selected_model: string | null
+  correlated: boolean
 }
 
 export interface PipelineStep {
@@ -81,6 +82,13 @@ export function deriveSteps(state: PipelineState | null): PipelineStep[] {
       description: 'Crowd movies, syllable stats, group comparisons',
       status: state == null ? 'not_started' : state.model_applied ? 'complete' : 'not_started',
       requires: ['model']
+    },
+    {
+      id: 'correlate',
+      label: 'Correlate',
+      description: 'Link syllable usage to per-animal measures',
+      status: state == null ? 'not_started' : state.correlated ? 'complete' : 'not_started',
+      requires: ['analyze']
     }
   ]
 }

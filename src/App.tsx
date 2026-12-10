@@ -11,13 +11,15 @@ import { AggregatePanel } from './components/steps/AggregatePanel'
 import { PCAPanel } from './components/steps/PCAPanel'
 import { ModelPanel } from './components/steps/ModelPanel'
 import { AnalyzePanel } from './components/steps/AnalyzePanel'
+import { CorrelatePanel } from './components/steps/CorrelatePanel'
 
 const STEP_PANELS: Record<string, React.ComponentType<StepPanelProps>> = {
   extract: ExtractPanel,
   aggregate: AggregatePanel,
   pca: PCAPanel,
   model: ModelPanel,
-  analyze: AnalyzePanel
+  analyze: AnalyzePanel,
+  correlate: CorrelatePanel
 }
 
 export interface StepPanelProps {

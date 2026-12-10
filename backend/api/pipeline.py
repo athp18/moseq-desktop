@@ -57,6 +57,11 @@ async def _run_analyze(base_dir: str, config: dict, queue: asyncio.Queue) -> Non
     await analyze.run(base_dir, config, queue)
 
 
+async def _run_correlate(base_dir: str, config: dict, queue: asyncio.Queue) -> None:
+    from pipeline import correlate
+    await correlate.run(base_dir, config, queue)
+
+
 async def _run_model_scan(base_dir: str, config: dict, queue: asyncio.Queue) -> None:
     from pipeline import model
     await model.run_scan(base_dir, config, queue)
@@ -75,6 +80,7 @@ _STEP_RUNNERS = {
     "model-scan": _run_model_scan,
     "model-final": _run_model_final,
     "analyze": _run_analyze,
+    "correlate": _run_correlate,
 }
 
 

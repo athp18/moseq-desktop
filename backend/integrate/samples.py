@@ -1,0 +1,115 @@
+"""Loading and validating the sample sheet and per-animal measure tables."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+
+SAMPLE_REQUIRED = ("session", "animal_id")
+MEASURE_REQUIRED = ("animal_id",)
+KEY_COLUMNS = ("animal_id", "timepoint")
+
+
+class SampleSheetError(ValueError):
+    """Raised when a sample sheet or measures table fails validation.
+
+    ``problems`` holds one human-readable message per issue found.
+    """
+
+    def __init__(self, problems: list[str]):
+        self.problems = problems
+        super().__init__("; ".join(problems))
+
+
+def _read_table(path: str | Path) -> pd.DataFrame:
+    path = Path(path)
+    if path.suffix.lower() in (".tsv", ".txt"):
+        df = pd.read_csv(path, sep="\t", dtype=str)
+    else:
+        df = pd.read_csv(path, dtype=str)
+    # Normalise headers: strip whitespace, lowercase, spaces -> underscores
+    df.columns = [str(c).strip().lower().replace(" ", "_") for c in df.columns]
+    # Strip whitespace from every cell and treat empty strings as missing
+    for c in df.columns:
+        df[c] = df[c].str.strip().replace("", pd.NA)
+    return df
+
+
+def _check_required(df: pd.DataFrame, required: tuple[str, ...], what: str) -> list[str]:
+    problems = []
+    for col in required:
+        if col not in df.columns:
+            problems.append(f"{what} is missing the required column '{col}'")
+        elif df[col].isna().any():
+            rows = (df.index[df[col].isna()] + 2).tolist()  # +2: header row, 1-based
+            problems.append(f"{what} has empty '{col}' values on rows {_fmt_rows(rows)}")
+    return problems
+
+
+def _fmt_rows(rows: list[int], limit: int = 8) -> str:
+    shown = ", ".join(str(r) for r in rows[:limit])
+    return shown + (f" and {len(rows) - limit} more" if len(rows) > limit else "")
+
+
+def load_sample_sheet(path: str | Path) -> pd.DataFrame:
+    """Read a sample sheet CSV/TSV and validate it.
+
+    Every column is kept as a string. Raises ``SampleSheetError`` listing all
+    problems found, not just the first.
+    """
+    df = _read_table(path)
+    problems = _check_required(df, SAMPLE_REQUIRED, "Sample sheet")
+    if not problems:
+        dupes = df["session"][df["session"].duplicated()].unique().tolist()
+        if dupes:
+            problems.append(
+                f"Sample sheet lists these sessions more than once: {', '.join(dupes[:8])}"
+            )
+    if problems:
+        raise SampleSheetError(problems)
+    return df.reset_index(drop=True)
+
+
+def load_measures(path: str | Path) -> pd.DataFrame:
+    """Read a per-animal measures table and validate it.
+
+    Key columns (``animal_id``, optional ``timepoint``) stay strings; every
+    other column must be numeric (blank cells are allowed and become NaN).
+    """
+    df = _read_table(path)
+    problems = _check_required(df, MEASURE_REQUIRED, "Measures table")
+
+    keys = [c for c in KEY_COLUMNS if c in df.columns]
+    value_cols = [c for c in df.columns if c not in keys]
+    if not value_cols:
+        problems.append("Measures table has no measurement columns besides the ID columns")
+
+    for col in value_cols:
+        numeric = pd.to_numeric(df[col], errors="coerce")
+        bad = df[col].notna() & numeric.isna()
+        if bad.any():
+            rows = (df.index[bad] + 2).tolist()
+            problems.append(
+                f"Measures column '{col}' has non-numeric values on rows {_fmt_rows(rows)}"
+            )
+        else:
+            df[col] = numeric.astype(float)
+
+    if not problems and keys:
+        dupes = df.duplicated(subset=keys)
+        if dupes.any():
+            rows = (df.index[dupes] + 2).tolist()
+            key_desc = " + ".join(keys)
+            problems.append(
+                f"Measures table repeats the same {key_desc} on rows {_fmt_rows(rows)}"
+            )
+
+    if problems:
+        raise SampleSheetError(problems)
+    return df.reset_index(drop=True)
+
+
+def measure_columns(measures: pd.DataFrame) -> list[str]:
+    """The numeric measurement columns of a validated measures table."""
+    return [c for c in measures.columns if c not in KEY_COLUMNS]
