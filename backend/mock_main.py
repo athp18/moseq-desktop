@@ -256,9 +256,9 @@ def open_project(req: dict):
             "pca_trained": True,
             "pca_applied": True,
             "changepoints_computed": True,
-            "model_trained": False,
-            "model_applied": False,
-            "selected_model": None,
+            "model_trained": True,
+            "model_applied": True,
+            "selected_model": "/mock/project/_model/model_kappa316228_final.p",
             "correlated": _MOCK_INTEGRATE["results"],
         },
         "config": {
