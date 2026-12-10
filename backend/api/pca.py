@@ -46,7 +46,7 @@ class SetNpcsRequest(BaseModel):
 @router.post("/npcs")
 def set_npcs(req: SetNpcsRequest):
     """Persist npcs selection into config.yaml."""
-    import ruamel.yaml as yaml
+    import yaml  # PyYAML; ruamel removed safe_load/safe_dump
 
     config_path = Path(req.base_dir) / "config.yaml"
     config = {}
@@ -57,6 +57,6 @@ def set_npcs(req: SetNpcsRequest):
     config["npcs"] = req.npcs
 
     with open(config_path, "w") as f:
-        yaml.safe_dump(config, f)
+        yaml.safe_dump(config, f, sort_keys=False)
 
     return {"ok": True, "npcs": req.npcs}

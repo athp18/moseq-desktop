@@ -12,7 +12,8 @@ export function AggregatePanel({ projectPath, config, onComplete }: StepPanelPro
       <h2 className={styles.heading}>Aggregate</h2>
       <p className={styles.description}>
         Copy extraction results into a single folder and generate the session index.
-        Assign group labels to sessions before running the model.
+        Assign each session to a group (e.g. Control, CS, WMS) before modeling. You can
+        come back and change groups at any time; re-run Analyze afterwards.
       </p>
 
       <SessionGroupTable projectPath={projectPath} />

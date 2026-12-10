@@ -299,6 +299,9 @@ def update_config(req: dict):
 
 
 # Sessions / groups
+_MOCK_GROUPS = {s["uuid"]: s["group"] for s in MOCK_SESSIONS}
+
+
 @app.get("/sessions/list")
 def list_sessions(base_dir: str):
     return [
@@ -306,7 +309,7 @@ def list_sessions(base_dir: str):
             "uuid": s["uuid"],
             "session_name": s["name"],
             "subject_name": s["subject"],
-            "group": s["group"],
+            "group": _MOCK_GROUPS[s["uuid"]],
             "has_index": True,
         }
         for s in MOCK_SESSIONS
@@ -315,12 +318,29 @@ def list_sessions(base_dir: str):
 
 @app.post("/sessions/groups")
 def update_groups(req: dict):
+    _MOCK_GROUPS.update(req.get("assignments", {}))
     return {"ok": True}
 
 
 @app.get("/sessions/groups/unique")
 def unique_groups(base_dir: str):
-    return ["saline", "amphetamine"]
+    return list(dict.fromkeys(_MOCK_GROUPS.values()))
+
+
+@app.post("/sessions/groups/from_table")
+def groups_from_table(req: dict):
+    col = req.get("group_column") or "treatment"
+    labels = {"treatment": ["Control", "CS", "WMS"], "cohort": ["A", "B", "A"]}.get(col, ["x", "y", "z"])
+    assignments = {s["uuid"]: labels[i % 3] for i, s in enumerate(MOCK_SESSIONS[:-1])}
+    return {
+        "key_column": "ear_tag",
+        "match_on": "subject_name",
+        "columns": ["mouse_id", "treatment", "cohort", "timepoint"],
+        "group_column": col,
+        "assignments": assignments,
+        "unmatched": [MOCK_SESSIONS[-1]["name"]],
+        "conflicts": [],
+    }
 
 
 # ROI
