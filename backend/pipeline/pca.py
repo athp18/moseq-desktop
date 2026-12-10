@@ -39,17 +39,41 @@ def _build_dask_array(h5s: list, config: dict):
     return da.concatenate(arrays, axis=0)
 
 
+def _pair(v, default):
+    if v is None:
+        return tuple(default)
+    if isinstance(v, (int, float)):
+        return (v, v)
+    return tuple(v)
+
+
 def _clean_params(config: dict) -> dict:
+    """Frame filters in the exact form moseq2_pca's clean_frames() accepts.
+
+    Defaults match `moseq2-pca train-pca`. The tail filter is passed as a
+    built structuring element, not as size/shape.
+    """
+    from moseq2_pca.util import select_strel
+
+    size = _pair(config.get("tailfilter_size", config.get("tail_filter_size")), (9, 9))
+    shape = config.get("tailfilter_shape", config.get("tail_filter_shape", "ellipse"))
     return {
-        "gaussfilter_space": config.get("gaussfilter_space", [0, 0]),
+        "gaussfilter_space": _pair(config.get("gaussfilter_space"), (1.5, 1)),
         "gaussfilter_time": config.get("gaussfilter_time", 0),
-        "medfilter_space": config.get("medfilter_space", [0]),
-        "medfilter_time": config.get("medfilter_time", [0]),
-        "tailfilter_size": config.get("tail_filter_size", 9),
-        "tailfilter_shape": config.get("tail_filter_shape", "ellipse"),
-        "tail_filter_iters": config.get("tail_filter_iters", 1),
-        "min_height": config.get("min_height", 10),
-        "max_height": config.get("max_height", 100),
+        "medfilter_space": list(config.get("medfilter_space", [0])),
+        "medfilter_time": list(config.get("medfilter_time", [0])),
+        "tailfilter": select_strel(shape, tuple(int(x) for x in size)),
+    }
+
+
+def _changepoint_params(config: dict) -> dict:
+    """Keyword names moseq2_pca's get_changepoints() takes; CLI defaults."""
+    return {
+        "k": config.get("klags", 6),
+        "sigma": config.get("sigma", 3.5),
+        "peak_height": config.get("threshold", 0.5),
+        "peak_neighbors": config.get("neighbors", 1),
+        "rps": config.get("dims", 300),
     }
 
 
@@ -88,7 +112,7 @@ def _do_pca(base_dir: str, config: dict, queue: asyncio.Queue) -> None:
 
     pca_file = pca_dir / "pca.h5"
     scores_file = str(pca_dir / "pca_scores")   # apply_pca_local appends .h5
-    changepoints_file = str(pca_dir / "changepoints.h5")
+    changepoints_file = str(pca_dir / "changepoints")  # get_changepoints_dask appends .h5
 
     rank = merged.get("pca_components", 10)
     use_fft = merged.get("use_fft", False)
@@ -114,7 +138,7 @@ def _do_pca(base_dir: str, config: dict, queue: asyncio.Queue) -> None:
                     cluster_type="local",
                     client=client,
                     min_height=merged.get("min_height", 10),
-                    max_height=merged.get("max_height", 100),
+                    max_height=merged.get("max_height", 120),
                 )
 
             with h5py.File(str(pca_file), "w") as f:
@@ -155,13 +179,7 @@ def _do_pca(base_dir: str, config: dict, queue: asyncio.Queue) -> None:
         if not (pca_dir / "changepoints.h5").exists():
             queue.put_nowait({"type": "log", "text": "Computing changepoints..."})
 
-            changepoint_params = {
-                "kappa":          merged.get("changepoint_kappa", 1e6),
-                "num_changepoints": merged.get("num_changepoints", 5),
-                "sigma":          merged.get("changepoint_sigma", 0.25),
-                "peak_height":    merged.get("changepoint_peak_height", 0.3),
-                "peak_neighbors": merged.get("changepoint_peak_neighbors", 3),
-            }
+            changepoint_params = _changepoint_params(merged)
 
             with _dask_client(merged) as client:
                 get_changepoints_dask(
@@ -171,7 +189,10 @@ def _do_pca(base_dir: str, config: dict, queue: asyncio.Queue) -> None:
                     yamls=yamls,
                     save_file=changepoints_file,
                     chunk_size=merged.get("chunk_size", 4000),
+                    mask_params=None,
+                    missing_data=False,
                     client=client,
+                    fps=merged.get("fps", 30),
                 )
 
             queue.put_nowait({"type": "log", "text": "Changepoints complete."})
