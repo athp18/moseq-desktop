@@ -26,6 +26,14 @@ def _to_uint8(arr: np.ndarray) -> np.ndarray:
     return (arr * 255).clip(0, 255).astype(np.uint8)
 
 
+def _as_2d(arr: np.ndarray) -> np.ndarray:
+    """MoSeq returns the first frame as a (1, H, W) stack; images here are (H, W)."""
+    arr = np.asarray(arr)
+    while arr.ndim > 2:
+        arr = arr[0] if arr.shape[0] <= arr.shape[-1] else arr[..., 0]
+    return arr
+
+
 def _composite_png(frame: np.ndarray, roi: np.ndarray) -> str:
     """
     Blend first_frame (grayscale) with ROI mask (green overlay).
@@ -33,6 +41,7 @@ def _composite_png(frame: np.ndarray, roi: np.ndarray) -> str:
     """
     from PIL import Image
 
+    frame, roi = _as_2d(frame), _as_2d(roi)
     gray = _to_uint8(frame)
     h, w = gray.shape
 
@@ -57,7 +66,7 @@ def _composite_png(frame: np.ndarray, roi: np.ndarray) -> str:
 
 def _frame_png(frame: np.ndarray) -> str:
     from PIL import Image
-    gray = _to_uint8(frame)
+    gray = _to_uint8(_as_2d(frame))
     img = Image.fromarray(gray, "L")
     buf = io.BytesIO()
     img.save(buf, format="PNG")
@@ -103,26 +112,17 @@ def roi_preview(req: ROIPreviewRequest):
     else:
         # Compute: find depth file, run get_roi_wrapper
         from pipeline.scanner import read_config
+        from pipeline.extract import EXTRACT_DEFAULTS, _find_depth_file, _moseq_defaults, _normalize
         from moseq2_extract.helpers.wrappers import get_roi_wrapper
 
-        depth_extensions = (".dat", ".avi", ".mkv")
-        depth_file = None
-        for ext in depth_extensions:
-            candidates = list(session_dir.glob(f"*{ext}"))
-            if candidates:
-                depth_file = str(candidates[0])
-                break
-        # .tar.gz needs special glob
-        if depth_file is None:
-            candidates = list(session_dir.glob("*.tar.gz"))
-            if candidates:
-                depth_file = str(candidates[0])
-
-        if depth_file is None:
+        found = _find_depth_file(session_dir)
+        if found is None:
             raise HTTPException(status_code=404, detail="No depth file found in session directory")
+        depth_file = str(found)
 
+        # Same defaults as extraction, so the preview matches what Extract will do
         file_config = read_config(req.base_dir)
-        config = {**file_config, **req.config}
+        config = _normalize({**_moseq_defaults(), **EXTRACT_DEFAULTS, **file_config, **req.config})
 
         try:
             proc_dir.mkdir(exist_ok=True)
@@ -141,7 +141,7 @@ def roi_preview(req: ROIPreviewRequest):
     return {
         "composite": composite,      # first_frame + green ROI overlay
         "frame": frame_only,         # raw first frame for reference
-        "shape": list(first_frame.shape),
+        "shape": list(_as_2d(first_frame).shape),
         "detected_depth_range": detected_depth_range,
     }
 
