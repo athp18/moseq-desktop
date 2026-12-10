@@ -61,6 +61,8 @@ def _measures_summary(name: str, df: pd.DataFrame) -> dict:
         "n_animals": int(df["animal_id"].nunique()),
         "has_timepoint": "timepoint" in df.columns,
         "measures": measure_columns(df),
+        "id_column": df.attrs.get("id_column", "animal_id"),
+        "skipped_columns": df.attrs.get("skipped_columns", []),
     }
 
 

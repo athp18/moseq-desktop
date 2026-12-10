@@ -10,6 +10,10 @@ SAMPLE_REQUIRED = ("session", "animal_id")
 MEASURE_REQUIRED = ("animal_id",)
 KEY_COLUMNS = ("animal_id", "timepoint")
 
+# Other names a measures table may use for the animal ID, in order of
+# preference. ear_tag comes first: in our cohorts it is the MoSeq SubjectName.
+ANIMAL_ID_ALIASES = ("ear_tag", "subject", "subject_name", "mouse_id", "mouse", "animal")
+
 
 class SampleSheetError(ValueError):
     """Raised when a sample sheet or measures table fails validation.
@@ -74,20 +78,41 @@ def load_sample_sheet(path: str | Path) -> pd.DataFrame:
 def load_measures(path: str | Path) -> pd.DataFrame:
     """Read a per-animal measures table and validate it.
 
-    Key columns (``animal_id``, optional ``timepoint``) stay strings; every
-    other column must be numeric (blank cells are allowed and become NaN).
+    The animal ID column may be ``animal_id`` or one of ``ANIMAL_ID_ALIASES``
+    (e.g. ``ear_tag``, ``mouse_id``); it is renamed to ``animal_id``. Other ID
+    columns and columns with no numbers at all (treatment, sex, ...) are
+    descriptive and are dropped. Every remaining column must be numeric
+    (blank cells are allowed and become NaN); a column that is mostly numbers
+    with a few stray words is reported as an error, since that is usually a
+    typo. ``df.attrs`` records ``id_column`` and ``skipped_columns``.
     """
     df = _read_table(path)
-    problems = _check_required(df, MEASURE_REQUIRED, "Measures table")
+    problems: list[str] = []
+    skipped: list[str] = []
+
+    id_column = "animal_id" if "animal_id" in df.columns else next(
+        (c for c in ANIMAL_ID_ALIASES if c in df.columns), None)
+    if id_column is None:
+        problems.append(
+            "Measures table needs an animal ID column: animal_id, or one of "
+            + ", ".join(ANIMAL_ID_ALIASES)
+        )
+    else:
+        skipped = [c for c in ("animal_id", *ANIMAL_ID_ALIASES)
+                   if c in df.columns and c != id_column]
+        df = df.drop(columns=skipped).rename(columns={id_column: "animal_id"})
+        problems += _check_required(df, MEASURE_REQUIRED, "Measures table")
 
     keys = [c for c in KEY_COLUMNS if c in df.columns]
-    value_cols = [c for c in df.columns if c not in keys]
-    if not value_cols:
-        problems.append("Measures table has no measurement columns besides the ID columns")
 
-    for col in value_cols:
+    value_cols = []
+    for col in [c for c in df.columns if c not in keys]:
         numeric = pd.to_numeric(df[col], errors="coerce")
-        bad = df[col].notna() & numeric.isna()
+        present = df[col].notna()
+        if present.any() and numeric[present].isna().all():
+            skipped.append(col)          # descriptive text column
+            continue
+        bad = present & numeric.isna()
         if bad.any():
             rows = (df.index[bad] + 2).tolist()
             problems.append(
@@ -95,6 +120,10 @@ def load_measures(path: str | Path) -> pd.DataFrame:
             )
         else:
             df[col] = numeric.astype(float)
+        value_cols.append(col)
+
+    if not value_cols and not problems:
+        problems.append("Measures table has no numeric measurement columns besides the ID columns")
 
     if not problems and keys:
         dupes = df.duplicated(subset=keys)
@@ -107,7 +136,10 @@ def load_measures(path: str | Path) -> pd.DataFrame:
 
     if problems:
         raise SampleSheetError(problems)
-    return df.reset_index(drop=True)
+    out = df[keys + value_cols].reset_index(drop=True)
+    out.attrs["id_column"] = id_column
+    out.attrs["skipped_columns"] = skipped
+    return out
 
 
 def measure_columns(measures: pd.DataFrame) -> list[str]:

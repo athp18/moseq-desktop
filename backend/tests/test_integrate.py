@@ -165,3 +165,35 @@ def test_correlate_skips_small_n_and_constant():
     measures = pd.DataFrame({"x": [3.0, 2.0, 1.0]}, index=idx)
     res = correlate(features, measures, min_n=5)
     assert np.isnan(res.loc[0, "r"]) and res.loc[0, "n"] == 3
+
+
+def test_measures_accepts_ear_tag_and_skips_text_columns(tmp_path):
+    p = _write(tmp_path, "m.csv",
+               "mouse_id,ear_tag,treatment,sex,timepoint,rotarod\n"
+               "VK_a,29141,CS,Male,BSL,12.5\nVK_b,29142,WMS,Male,BSL,\n")
+    df = load_measures(p)
+    assert list(df.columns) == ["animal_id", "timepoint", "rotarod"]
+    assert df["animal_id"].tolist() == ["29141", "29142"]
+    assert df.attrs["id_column"] == "ear_tag"
+    assert df.attrs["skipped_columns"] == ["mouse_id", "treatment", "sex"]
+
+
+def test_measures_uses_mouse_id_without_ear_tag(tmp_path):
+    p = _write(tmp_path, "m.csv", "mouse_id,rotarod\nVK_a,1\nVK_b,2\n")
+    assert load_measures(p)["animal_id"].tolist() == ["VK_a", "VK_b"]
+
+
+def test_measures_needs_some_id_column(tmp_path):
+    p = _write(tmp_path, "m.csv", "name,rotarod\na,1\n")
+    with pytest.raises(SampleSheetError, match="animal ID column"):
+        load_measures(p)
+
+
+def test_measures_vk_sheet_loads():
+    from pathlib import Path
+    sheet = Path(__file__).resolve().parents[2] / "data" / "vk_behavior_combined.csv"
+    if not sheet.exists():
+        pytest.skip("VK sheet not in this checkout")
+    df = load_measures(sheet)
+    assert len(df) == 105 and df["animal_id"].nunique() == 36
+    assert "treatment" in df.attrs["skipped_columns"]
