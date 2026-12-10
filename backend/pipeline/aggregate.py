@@ -46,7 +46,7 @@ def _apply_staged_groups(base_dir: str, queue: asyncio.Queue) -> None:
     if not staged_path.exists() or not index_path.exists():
         return
 
-    import ruamel.yaml as yaml
+    import yaml  # PyYAML; ruamel removed safe_load/safe_dump
 
     with open(staged_path) as f:
         staged = yaml.safe_load(f) or {}
@@ -64,7 +64,7 @@ def _apply_staged_groups(base_dir: str, queue: asyncio.Queue) -> None:
 
     if applied:
         with open(index_path, "w") as f:
-            yaml.safe_dump(index, f)
+            yaml.safe_dump(index, f, sort_keys=False)
         queue.put_nowait({"type": "log", "text": f"Applied {applied} staged group assignment(s) to index."})
         staged_path.unlink()
 

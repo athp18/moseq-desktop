@@ -149,7 +149,7 @@ def roi_preview(req: ROIPreviewRequest):
 @router.post("/save")
 def roi_save(req: ROISaveRequest):
     """Save per-session ROI config to session_config.yaml."""
-    import ruamel.yaml as yaml
+    import yaml  # PyYAML; ruamel removed safe_load/safe_dump
 
     base = Path(req.base_dir)
     session_config_path = base / "session_config.yaml"
@@ -164,7 +164,7 @@ def roi_save(req: ROISaveRequest):
     existing[req.session_name] = req.config
 
     with open(session_config_path, "w") as f:
-        yaml.safe_dump(existing, f)
+        yaml.safe_dump(existing, f, sort_keys=False)
 
     return {"ok": True}
 
@@ -172,7 +172,7 @@ def roi_save(req: ROISaveRequest):
 @router.get("/session_config")
 def get_session_config(base_dir: str):
     """Return the full session_config.yaml as a dict."""
-    import ruamel.yaml as yaml
+    import yaml  # PyYAML; ruamel removed safe_load/safe_dump
 
     path = Path(base_dir) / "session_config.yaml"
     if not path.exists():
