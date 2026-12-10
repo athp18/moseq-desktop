@@ -3,6 +3,10 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from pipeline import thread_signals
+
+thread_signals.install()
+
 from api.project import router as project_router
 from api.pipeline import router as pipeline_router
 from api.roi import router as roi_router
