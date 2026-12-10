@@ -34,7 +34,15 @@ def _do_analyze(base_dir: str, config: dict, queue: asyncio.Queue) -> None:
     else:
         model_path = selected_model_file.read_text().strip()
 
+    from pipeline.index_paths import ensure_pca_path
+    pca_path = ensure_pca_path(base_dir)
+    if not pca_path:
+        queue.put_nowait({"type": "done", "success": False,
+                          "detail": "No PCA scores found (_pca/pca_scores.h5) — run PCA first"})
+        return
+
     queue.put_nowait({"type": "log", "text": f"Index: {index_file}"})
+    queue.put_nowait({"type": "log", "text": f"PCA scores: {pca_path}"})
     queue.put_nowait({"type": "log", "text": f"Model: {model_path}"})
 
     analysis_dir.mkdir(exist_ok=True)

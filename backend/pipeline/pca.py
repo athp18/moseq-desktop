@@ -14,6 +14,7 @@ import h5py
 import numpy as np
 
 from pipeline.capture import capture_to_queue
+from pipeline.index_paths import ensure_pca_path
 from pipeline.scanner import read_config
 
 
@@ -174,6 +175,9 @@ def _do_pca(base_dir: str, config: dict, queue: asyncio.Queue) -> None:
             queue.put_nowait({"type": "log", "text": "PCA scores complete."})
         else:
             queue.put_nowait({"type": "log", "text": "PCA scores found, skipping."})
+
+        if ensure_pca_path(base_dir):
+            queue.put_nowait({"type": "log", "text": "Index pca_path → _pca/pca_scores.h5"})
 
         # ── 3. Changepoints (dask — no local alternative) ────────────────────
         if not (pca_dir / "changepoints.h5").exists():
