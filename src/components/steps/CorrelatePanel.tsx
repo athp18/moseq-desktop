@@ -12,6 +12,7 @@ interface SheetSummary {
   timepoints: string[]
   columns: string[]
   preview: (string | null)[][]
+  path?: string
 }
 
 interface MeasuresSummary {
@@ -55,6 +56,7 @@ export function CorrelatePanel({ projectPath, onComplete }: StepPanelProps) {
   const [status, setStatus] = useState<IntegrateStatus | null>(null)
   const [problems, setProblems] = useState<string[]>([])
   const [results, setResults] = useState<Results | null>(null)
+  const [built, setBuilt] = useState<{ missing: number } | null>(null)
 
   const [timepoint, setTimepoint] = useState('')
   const [nSyllables, setNSyllables] = useState(20)
@@ -129,6 +131,35 @@ export function CorrelatePanel({ projectPath, onComplete }: StepPanelProps) {
     } catch (e) {
       setProblems([String(e)])
     }
+  }
+
+  async function buildFromIndex() {
+    if (status?.samples && !window.confirm('Replace the current sample sheet with one built from the index?')) return
+    setProblems([])
+    try {
+      const url = await getBackendUrl()
+      const res = await fetch(`${url}/integrate/samples/from_index`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ base_dir: projectPath })
+      })
+      const body = await res.json().catch(() => null)
+      if (!res.ok) {
+        const detail = body?.detail
+        setProblems(detail?.problems ?? [typeof detail === 'string' ? detail : `Request failed (${res.status})`])
+        return
+      }
+      setBuilt({ missing: body.missing_timepoints ?? 0 })
+      await loadStatus()
+      onComplete()
+    } catch (e) {
+      setProblems([String(e)])
+    }
+  }
+
+  async function reloadSheet() {
+    setBuilt(null)
+    await loadStatus()
   }
 
   async function removeMeasures(name: string) {
@@ -224,11 +255,29 @@ export function CorrelatePanel({ projectPath, onComplete }: StepPanelProps) {
       <section className={cStyles.section}>
         <div className={cStyles.sectionHeader}>
           <h3 className={cStyles.sectionTitle}>Sample sheet</h3>
-          <button className={cStyles.secondaryBtn}
-            onClick={() => postTable('samples', 'Choose a sample sheet')}>
-            {samples ? 'Replace' : 'Load CSV'}
-          </button>
+          <div className={cStyles.headerBtns}>
+            <button className={cStyles.secondaryBtn} onClick={buildFromIndex}
+              title="One row per session: session name, ear tag (SubjectName), timepoint if the name shows it, and group">
+              Build from index
+            </button>
+            <button className={cStyles.secondaryBtn}
+              onClick={() => postTable('samples', 'Choose a sample sheet')}>
+              {samples ? 'Replace' : 'Load CSV'}
+            </button>
+          </div>
         </div>
+        {built && samples?.path && (
+          <div className={cStyles.notice}>
+            Built from the index and saved to <code>{samples.path}</code>.{' '}
+            {built.missing > 0
+              ? <>{built.missing} of {samples.n_sessions} sessions have no timepoint yet. Fill in the <code>timepoint</code> column (BSL, 7DPI, 30DPI), save, then reload.</>
+              : <>Timepoints were read from the session names; check they look right.</>}
+            <div className={cStyles.noticeBtns}>
+              <button className={cStyles.secondaryBtn} onClick={() => window.moseq.openPath(samples.path!)}>Open file</button>
+              <button className={cStyles.secondaryBtn} onClick={reloadSheet}>Reload</button>
+            </div>
+          </div>
+        )}
         {samples ? (
           <>
             <p className={cStyles.meta}>
@@ -255,7 +304,8 @@ export function CorrelatePanel({ projectPath, onComplete }: StepPanelProps) {
           <p className={cStyles.hint}>
             One row per recording session. Required columns: <code>session</code> (session name
             or uuid from the index) and <code>animal_id</code>. Optional: <code>timepoint</code>,{' '}
-            <code>group</code>, and any other covariates.
+            <code>group</code>, and any other covariates. <strong>Build from index</strong> fills in
+            sessions and ear tags for you.
           </p>
         )}
       </section>

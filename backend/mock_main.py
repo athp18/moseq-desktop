@@ -467,7 +467,7 @@ def _mock_measure_summary(name):
 def integrate_status(base_dir: str):
     return {
         "analysis_ready": True,
-        "samples": _MOCK_SHEET if _MOCK_INTEGRATE["samples"] else None,
+        "samples": {**_MOCK_SHEET, "path": f"{base_dir}/_integrate/samples.csv"} if _MOCK_INTEGRATE["samples"] else None,
         "measures": [_mock_measure_summary(n) for n in _MOCK_INTEGRATE["measures"]],
         "results": _MOCK_INTEGRATE["results"],
     }
@@ -477,6 +477,12 @@ def integrate_status(base_dir: str):
 def integrate_samples(req: dict):
     _MOCK_INTEGRATE.update(samples=True, results=False)
     return _MOCK_SHEET
+
+
+@app.post("/integrate/samples/from_index")
+def integrate_samples_from_index(req: dict):
+    _MOCK_INTEGRATE.update(samples=True, results=False)
+    return {**_MOCK_SHEET, "path": f"{req.get('base_dir', '')}/_integrate/samples.csv", "missing_timepoints": 4}
 
 
 @app.post("/integrate/measures")

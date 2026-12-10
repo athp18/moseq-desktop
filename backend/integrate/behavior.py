@@ -45,6 +45,8 @@ def usage_by_animal(
     list of sheet sessions that had no behavioral data.
     """
     sheet = sample_sheet.copy()
+    if "timepoint" in sheet.columns and sheet["timepoint"].isna().all():
+        sheet = sheet.drop(columns="timepoint")  # e.g. built from the index, not filled in yet
     if timepoint is not None:
         if "timepoint" not in sheet.columns:
             raise ValueError("A timepoint was selected, but the sample sheet has no 'timepoint' column")

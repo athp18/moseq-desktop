@@ -9,11 +9,12 @@ import re
 from pathlib import Path
 
 import pandas as pd
+import yaml  # PyYAML
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from integrate import SampleSheetError, load_measures, load_sample_sheet
-from integrate.samples import measure_columns
+from integrate.samples import measure_columns, sheet_from_index
 from pipeline.correlate import integrate_dir, measures_dir
 
 router = APIRouter()
@@ -22,6 +23,10 @@ router = APIRouter()
 class LoadTableRequest(BaseModel):
     base_dir: str
     source_path: str
+
+
+class FromIndexRequest(BaseModel):
+    base_dir: str
 
 
 class RemoveMeasuresRequest(BaseModel):
@@ -81,6 +86,7 @@ def integrate_status(base_dir: str):
     if sheet_path.exists():
         try:
             samples = _sheet_summary(load_sample_sheet(sheet_path))
+            samples["path"] = str(sheet_path)
         except SampleSheetError:
             samples = None
 
@@ -113,6 +119,33 @@ def load_samples(req: LoadTableRequest):
     df.to_csv(idir / "samples.csv", index=False)
     _clear_results(req.base_dir)
     return _sheet_summary(df)
+
+
+@router.post("/samples/from_index")
+def samples_from_index(req: FromIndexRequest):
+    """Write a sample sheet from moseq2-index.yaml: session, ear tag, guessed timepoint."""
+    index_path = Path(req.base_dir) / "moseq2-index.yaml"
+    if not index_path.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="No moseq2-index.yaml yet. Run the Aggregate step first.",
+        )
+    try:
+        with open(index_path) as f:
+            index = yaml.safe_load(f) or {}
+        df = sheet_from_index(index)
+    except SampleSheetError as e:
+        raise _invalid(e)
+
+    idir = integrate_dir(req.base_dir)
+    idir.mkdir(exist_ok=True)
+    sheet_path = idir / "samples.csv"
+    df.to_csv(sheet_path, index=False)
+    _clear_results(req.base_dir)
+    summary = _sheet_summary(df)
+    summary["path"] = str(sheet_path)
+    summary["missing_timepoints"] = int(df["timepoint"].isna().sum())
+    return summary
 
 
 @router.post("/measures")

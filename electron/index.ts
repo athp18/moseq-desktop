@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog } from 'electron'
+import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron'
 import { join } from 'path'
 import { spawn, ChildProcess } from 'child_process'
 import { existsSync } from 'fs'
@@ -128,6 +128,9 @@ ipcMain.handle('dialog:openFile', async (_event, title?: string) => {
   })
   return result.canceled ? null : result.filePaths[0]
 })
+
+// IPC: open a file in its default app (e.g. a CSV in Excel)
+ipcMain.handle('shell:openPath', async (_event, path: string) => shell.openPath(path))
 
 // Expose backend port to renderer
 ipcMain.handle('backend:port', () => BACKEND_PORT)

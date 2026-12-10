@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -145,3 +146,63 @@ def load_measures(path: str | Path) -> pd.DataFrame:
 def measure_columns(measures: pd.DataFrame) -> list[str]:
     """The numeric measurement columns of a validated measures table."""
     return [c for c in measures.columns if c not in KEY_COLUMNS]
+
+
+_TIMEPOINT_PATTERNS = (
+    (re.compile(r"(?<![a-z0-9])(bsl|baseline)(?![a-z])", re.I), lambda m: "BSL"),
+    (re.compile(r"(?<![0-9])(\d+)[\s_-]*dpi(?![a-z])", re.I), lambda m: f"{int(m.group(1))}DPI"),
+)
+
+
+def guess_timepoint(*texts: str) -> str | None:
+    """Find a BSL / <n>DPI timepoint in session names or paths, if one is there."""
+    for text in texts:
+        for pattern, label in _TIMEPOINT_PATTERNS:
+            m = pattern.search(text or "")
+            if m:
+                return label(m)
+    return None
+
+
+def sheet_from_index(index: dict) -> pd.DataFrame:
+    """Build a sample sheet from a moseq2-index.yaml (already parsed).
+
+    One row per session: session (SessionName), animal_id (SubjectName),
+    timepoint (guessed from the session name or folder, else empty) and group.
+    Raises ``SampleSheetError`` if the index can't give a usable sheet.
+    """
+    rows = []
+    for entry in index.get("files") or []:
+        meta = entry.get("metadata") or {}
+        paths = entry.get("path") or []
+        if isinstance(paths, str):
+            paths = [paths]
+        session = str(meta.get("SessionName") or entry.get("uuid") or "").strip()
+        subject = str(meta.get("SubjectName") or "").strip()
+        folders = [str(Path(p).parent) for p in paths]
+        rows.append({
+            "session": session,
+            "animal_id": subject or None,
+            "timepoint": guess_timepoint(session, *folders),
+            "group": entry.get("group"),
+        })
+
+    if not rows:
+        raise SampleSheetError(["The index lists no sessions"])
+
+    df = pd.DataFrame(rows, columns=["session", "animal_id", "timepoint", "group"])
+    problems = []
+    no_subject = df.loc[df["animal_id"].isna(), "session"].tolist()
+    if no_subject:
+        problems.append(
+            f"These sessions have no SubjectName (ear tag) in their metadata: {', '.join(no_subject[:8])}"
+            + (f" and {len(no_subject) - 8} more" if len(no_subject) > 8 else "")
+        )
+    dupes = df["session"][df["session"].duplicated()].unique().tolist()
+    if dupes:
+        problems.append(
+            f"These SessionNames are used by more than one session, so they can't be told apart: {', '.join(dupes[:8])}"
+        )
+    if problems:
+        raise SampleSheetError(problems)
+    return df.sort_values(["animal_id", "session"], kind="stable").reset_index(drop=True)

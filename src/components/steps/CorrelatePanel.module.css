@@ -171,3 +171,18 @@
 .plot {
   min-height: 360px;
 }
+
+.headerBtns {
+  display: flex;
+  gap: 8px;
+}
+
+.noticeBtns {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.notice code {
+  word-break: break-all;
+}
