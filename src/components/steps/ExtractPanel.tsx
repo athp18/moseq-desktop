@@ -37,7 +37,7 @@ export function ExtractPanel({ projectPath, config, onComplete }: StepPanelProps
   const [globalCfg, setGlobalCfg] = useState<GlobalExtractionConfig>({
     min_height: Number(config.min_height) || 10,
     max_height: Number(config.max_height) || 100,
-    crop_size: Number(config.crop_size) || 80,
+    crop_size: Number(config.crop_size) || 120,
     fps: Number(config.fps) || 30,
     skip_extracted: true,
   })

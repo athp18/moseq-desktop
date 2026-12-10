@@ -5,6 +5,7 @@ Steps write a .done sentinel on completion.
 """
 
 import asyncio
+import sys
 from pathlib import Path
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, HTTPException
 from pydantic import BaseModel
@@ -97,6 +98,14 @@ async def run_step(step: str, req: RunStepRequest):
     async def task():
         try:
             await _STEP_RUNNERS[step](req.base_dir, req.config, queue)
+        except ModuleNotFoundError as e:
+            if (e.name or "").startswith("moseq2"):
+                _emit(queue, f"MoSeq isn't installed in the Python running the backend ({sys.executable}).")
+                _emit(queue, "Install it into that environment (needs Python 3.10+):")
+                _emit(queue, f"  {sys.executable} -m pip install moseq2-app")
+                _done(queue, success=False, detail=f"Missing module {e.name}: run pip install moseq2-app")
+            else:
+                _done(queue, success=False, detail=str(e))
         except Exception as e:
             _done(queue, success=False, detail=str(e))
 

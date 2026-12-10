@@ -23,13 +23,13 @@ interface Props {
 }
 
 const DEFAULTS: ROIConfig = {
-  bg_roi_depth_range: [650, 750],
+  bg_roi_depth_range: [550, 650],
   bg_roi_index: 0,
   bg_roi_dilate: 3,
   bg_roi_erode: 3,
   min_height: 10,
   max_height: 100,
-  crop_size: 80,
+  crop_size: 120,
   use_plane_bground: false,
 }
 

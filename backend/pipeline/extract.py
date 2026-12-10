@@ -6,6 +6,7 @@ bypassing the CLI. Iterates over all unextracted sessions in base_dir.
 
 import asyncio
 from pathlib import Path
+from typing import Optional
 
 from pipeline.capture import capture_to_queue
 from pipeline.scanner import read_config, scan
@@ -13,14 +14,40 @@ from pipeline.scanner import read_config, scan
 
 DEPTH_EXTENSIONS = (".dat", ".avi", ".mkv", ".tar.gz")
 
+# Lab defaults, applied before project config.yaml, UI and per-session settings.
+EXTRACT_DEFAULTS = {
+    "crop_size": [120, 120],
+    "bg_roi_depth_range": [550, 650],
+}
 
-def _find_depth_file(session_dir: Path) -> Path | None:
+
+def _find_depth_file(session_dir: Path) -> Optional[Path]:
     for ext in DEPTH_EXTENSIONS:
-        candidates = list(session_dir.glob(f"*{ext}"))
-        candidates = [c for c in candidates if 'depth' in candidates] # filter out ir.avi
-        if candidates:
-            return candidates[0]
+        candidates = sorted(session_dir.glob(f"*{ext}"))
+        # Prefer files named like depth.*, and never pick the IR stream.
+        depth = [c for c in candidates if "depth" in c.name.lower()]
+        others = [c for c in candidates if not c.name.lower().startswith("ir")]
+        if depth or others:
+            return (depth or others)[0]
     return None
+
+
+def _moseq_defaults() -> dict:
+    """Every optional extract parameter with MoSeq's own default, as its GUI does."""
+    from moseq2_extract.cli import extract
+    return {p.name: p.default for p in extract.params if not p.required}
+
+
+def _normalize(cfg: dict) -> dict:
+    """The UI stores crop size as one number; MoSeq wants a (height, width) pair."""
+    cfg = dict(cfg)
+    crop = cfg.get("crop_size")
+    if isinstance(crop, (int, float)):
+        cfg["crop_size"] = [int(crop), int(crop)]
+    for key in ("crop_size", "bg_roi_depth_range"):
+        if isinstance(cfg.get(key), tuple):
+            cfg[key] = list(cfg[key])
+    return cfg
 
 
 def _do_extract(base_dir: str, config: dict, queue: asyncio.Queue) -> None:
@@ -31,7 +58,7 @@ def _do_extract(base_dir: str, config: dict, queue: asyncio.Queue) -> None:
 
     # Merge file config with any overrides passed from the UI
     file_config = read_config(base_dir)
-    merged = {**file_config, **config}
+    merged = {**_moseq_defaults(), **EXTRACT_DEFAULTS, **file_config, **config}
 
     # Load per-session config if present
     session_config_path = base / "session_config.yaml"
@@ -58,7 +85,7 @@ def _do_extract(base_dir: str, config: dict, queue: asyncio.Queue) -> None:
                 continue
 
             # Per-session config overrides global config
-            session_cfg = {**merged, **session_configs.get(session["name"], {})}
+            session_cfg = _normalize({**merged, **session_configs.get(session["name"], {})})
 
             output_dir = str(session_dir / "proc")
 

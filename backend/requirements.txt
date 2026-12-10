@@ -1,5 +1,6 @@
+# Python 3.10+ is required (moseq2-app needs it).
 fastapi>=0.115.0
-uvicorn>=0.32.0
+uvicorn[standard]>=0.32.0
 pydantic>=2.10.0
 pyyaml>=6.0
 pillow>=10.0
@@ -7,3 +8,6 @@ numpy>=1.24
 pandas>=2.0
 scipy>=1.10
 pyarrow>=14.0
+
+# The MoSeq pipeline itself (extract, PCA, model, viz).
+moseq2-app>=1.5.2
